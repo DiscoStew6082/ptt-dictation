@@ -8,68 +8,30 @@ It is named for the workflow rather than a particular AI vendor or model. Parake
 
 See [project status](docs/project-status.md) for the verified application baseline, deployment and live acceptance, and the remaining work. Dated investigation notes describe their original checkpoints, not the current backlog.
 
-## Overview
-
-- **Local by design:** Recognition runs on the PC. Desktop audio and transcripts stay there during transcription; the optional authenticated LAN service accepts phone audio and returns its transcript to that phone. Internet access downloads selected runtime and model assets.
-- **Native Windows workflow:** Global push-to-talk capture, local inference, live transcript display, and automatic paste work from the system tray without requiring a browser tab.
-- **Replaceable AI boundary:** Dictation orchestration depends on `ITranscriber`; the current adapter provisions `parakeet.cpp` and Parakeet GGUF models.
-- **Defensive asset handling:** Built-in downloads use pinned SHA-256 hashes, runtime archives are checked before extraction, and temporary recordings are deleted after use.
-- **Reproducible delivery:** Windows CI uses locked NuGet restore, dependency auditing, release packaging, checksums, a CycloneDX SBOM, and build provenance attestations.
-- **Stack:** C#, .NET 10, Windows Forms, WASAPI, Windows keyboard hooks, `parakeet.cpp`, GGUF models, and GitHub Actions.
-
 ## Features
 
-- Independently configurable hold-to-talk and toggle-to-talk keys.
-- A cold browser may briefly show **Preparing textbox** before audio starts. Wait for that message to clear before speaking. Releasing the hold key or pressing the toggle key again cancels preparation without starting a delayed recording.
-- Live text in supported destination textboxes, without a floating recording or processing overlay. Existing audible state feedback and tray cancellation remain available.
-- When a browser exposes only a container through UI Automation, PTT can use Windows legacy accessibility to verify the actual focused writable text control. Those fields receive one final paste after Stop; password, read-only, and unverified controls remain rejected.
-- Focus changes pause insertion while recording continues. Return to the original textbox to resume. After stopping, PTT waits up to five seconds for focus to return before ending with an error and keeping the completed transcript in Session History. The app does not switch windows for you.
-- A verified textbox can briefly stop responding during browser startup. PTT can wait up to thirty seconds for a blocked original-textbox focus check or selection request to return. Cancellation stays available; intervening typing or clicks revoke the pending insertion instead of allowing a late paste.
-- If the initial field cannot be verified, PTT stops recording and reports the capture error without waiting for the final recognition model to load. If insertion fails after an editor was accepted, PTT finishes recognition and keeps the transcript in Session History. The textbox may still be visible when its automation reference fails. Final recognition remains cancellable; after completion, another dictation can start normally.
-- If Windows loses that reference after every final word was confirmed inserted, PTT completes with the inserted preview instead of reporting failure for unapplied capitalization or final punctuation. History preserves the actual inserted text and the separately formatted final recognition. Missing words, an unconfirmed write, or a changed document still produce a failure with the transcript retained.
-- Cancellable finalization and first-use runtime/model downloads.
-- Local transcription with downloadable Parakeet runtime/model assets. Optional Qwen final recognition keeps the existing live preview and hotkeys, then revises the completed transcript after Stop. Each recording keeps the final-engine choice it started with.
-- Session-only transcript history with raw preview, corrected preview, final recognition, phrase replacements, and final formatting comparisons. Failed insertion preserves the completed transcript here for copying.
-- Runtime/model path overrides for local experimentation.
-- Dark-mode-first Windows Forms UI.
+- Configure separate hold-to-talk and toggle-to-talk keys. If a cold browser shows **Preparing textbox**, wait before speaking. Releasing hold-to-talk or toggling again cancels preparation without starting a delayed recording.
+- Supported textboxes show revisable live text in place, not a floating transcript. Verified legacy-accessibility fields receive one final paste; unverified, password and read-only fields are rejected.
+- Focus loss pauses insertion; return to the original textbox to resume. The app does not switch windows for you. Cancel any time, including while waiting for final recognition. Typing or clicking during a blocked provider operation can revoke insertion instead of letting a late paste through.
+- Unverified capture stops recording. If insertion fails after a verified capture, look in **Session History** for the transcript. When every final word was already confirmed in the editor but the reference is lost, the app can keep the inserted wording and retain separately formatted final recognition in History. Unconfirmed writes, missing words and changed surrounding text are not success.
+
+See [live textbox validation](docs/live-dictation-validation.md) for behavior and proof limits.
 
 ## How it works
 
-![PTT Dictation workflow: hold the selected key and speak, capture audio locally, transcribe on your PC, apply saved corrections, paste into the original app, then restore the clipboard and delete temporary audio.](docs/ptt-dictation-flow.svg)
+![PTT Dictation workflow: hold the key and speak, transcribe locally, apply corrections, and paste into the original app.](docs/ptt-dictation-flow.svg)
 
-Implementation highlights:
-
-- **Native shell UX:** `NotifyIcon` tray app, dark Windows Forms settings/history windows, non-activating topmost status overlay, and audible state feedback.
-- **Audio path:** WASAPI shared-mode capture writes 16-bit, 16 kHz, mono PCM WAV files for `parakeet-cli`.
-- **Runtime management:** Parakeet starts on CPU. Its saved CUDA choice remains authoritative across app updates, with an automatic CPU retry path if CUDA transcription fails. Qwen setup checks hardware separately and verifies native warmup before enabling acceleration.
-- **Asset integrity:** Runtime zip files and built-in GGUF models use pinned SHA-256 checks; extracted runtime files are revalidated through a manifest.
-- **Archive hardening:** Runtime zip entries are checked before extraction so archive paths cannot escape the runtime directory.
-- **Operational polish:** Process timeout/cancellation handling, single-instance guard, local transcript corrections with preview, best-effort clipboard restoration, session-only transcript history, and cleanup warnings if a temporary WAV cannot be deleted.
-
-## Transcription engines
-
-The current app downloads and runs `parakeet.cpp` with a supported Parakeet GGUF model. That is an implementation choice, not the product identity. Core recording and dictation flows depend on the `ITranscriber` contract, so another local engine can be added behind the same session, live transcript, correction, history, and paste workflow.
-
-## Start with the interesting code
-
-- [`ChunkedTranscribingDictationSession.cs`](src/PttDictation.Core/ChunkedTranscribingDictationSession.cs) — session-owned descriptor scheduling before PCM/WAV materialization, revisable full-recording previews, and a legacy overlapping-chunk adapter.
-- [`ParakeetCliTranscriber.cs`](src/PttDictation.Core/ParakeetCliTranscriber.cs) — `parakeet.cpp` process integration, streaming, cancellation, and CUDA-to-CPU fallback.
-- [`CumulativePcmBuffer.cs`](src/PttDictation.App/CumulativePcmBuffer.cs) — immutable capture blocks and recording-bound sample descriptors. One selected preview is materialized at a time, with only the latest pending descriptor; capture retains the complete recording for final recognition.
-- [`CoreBehaviorTests.cs`](tests/PttDictation.Tests/CoreBehaviorTests.cs) — behavioral coverage for chunk reconciliation, transcription modes, asset validation, and failure paths.
+The Windows tray app uses WASAPI and local engines behind the [transcriber interface](src/PttDictation.Core/Ports.cs). Runtime archives and built-in models are checked against pinned hashes; the app checks archive paths before extraction.
 
 ## Privacy
 
-PTT Dictation is designed for local dictation. Temporary recordings are made on the local machine while desktop dictation is active, recognition uses the configured local Parakeet/Qwen runtime, and transcript history is session-only. The optional LAN service receives phone audio and returns its transcript to that phone without adding it to desktop history. The app downloads runtime/model assets on first use or when you choose a model download in Settings.
+Desktop recordings and recognition stay on the PC. Temporary audio cleanup is best effort: an unsettled recognizer or failed deletion can leave a WAV. Separately authorized capture tools and older diagnostic recordings have different retention. Session History stays in memory for the current app session; local correction rules are saved in settings.
 
-Trust-boundary notes:
+- The Windows clipboard can expose interim and final text to other local apps. PTT attempts to restore the clipboard after insertion; uncertain delivery can leave dictation text on it. Text and selection checks use transient editor snapshots. Cancel stops further insertion but does not undo text already inserted or saved by the destination app.
+- Local traces under `%LOCALAPPDATA%\PttDictation\diagnostics\experimental` can contain dictated text, recognition stages, timing and errors. They rotate at 4 MiB per file and are not uploaded automatically. Target metadata excludes original clipboard content and surrounding textbox text; exception messages may still be sensitive. Keep raw traces and recordings local and out of source control and release packages.
+- The low-level keyboard hook tracks configured hotkeys, not ordinary typing. Runtime/model downloads fetch third-party assets; recognition is local. The optional authenticated LAN service receives phone audio and returns text to the phone without adding it to desktop history. It is off by default and uses cleartext HTTP; read [LAN trust boundaries](docs/qwen-lan.md) before enabling it.
 
-- Insertion uses the Windows clipboard. Live dictation temporarily places each revised transcript on the clipboard, checks the original textbox and owned text range, inserts it, and attempts to restore the prior clipboard. Other local apps with clipboard access may observe interim and final transcripts. The app does not force focus back after a window change.
-- Windows UI Automation reads the destination's text and selection to protect surrounding content; those editor snapshots are transient and are not added to transcript history. Password and known read-only fields are excluded. If the editor changes unexpectedly after insertion begins, automatic replacement stops and the completed transcript is kept in Session History.
-- Cancelling stops further insertion; it does not undo text already inserted. Recognition-stage comparisons stay in memory for the current app session.
-- This development checkpoint enables local diagnostic traces under `%LOCALAPPDATA%\PttDictation\diagnostics\experimental`. They include dictated text, recognition stages, timing, and errors. Logs rotate at 4 MiB. Ordinary dictation does not retain complete recordings; older diagnostic recordings may still exist from earlier builds. These files are separate from session history and may contain sensitive speech; they are not uploaded automatically or included in the repository. Original clipboard contents and surrounding textbox text are not logged.
-- Transcript correction rules are stored locally with settings and are applied before history and paste.
-- The configurable hold and toggle keys use a low-level Windows keyboard hook on a dedicated message thread, so slow editor accessibility calls cannot block hook delivery. The hook consumes selected key presses; Ctrl releases and unmatched releases reach Windows to clear any existing modifier state. It is used for hotkey state, not transcript collection. Local `hotkey.input` diagnostics describe only reserved-key events (injection, pass-through, and the Windows key state before delivery), never ordinary typed keys.
-- Runtime/model downloads leave the local machine to fetch third-party artifacts; transcription itself runs locally.
+See the [security policy](SECURITY.md) and [error tracing guide](docs/error-diagnostics.md) for details.
 
 ## Requirements
 
@@ -103,7 +65,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Install-PttDictation.ps1 `
   -ChecksumPath .\PttDictation-win-x64.zip.sha256
 ```
 
-Release builds are self-contained, so users do not need to install the .NET SDK or runtime. The app is not code-signed yet, so Windows SmartScreen may display a warning.
+Release builds are self-contained. The app and installer are unsigned; Windows SmartScreen may warn. Obtain the installer and assets from the official GitHub release and see [Release Verification](#release-verification) before using downloaded files.
 
 The runtime preference and other user settings are stored separately in `%LOCALAPPDATA%\PttDictation\settings.json`. A new profile starts with Parakeet on CPU. Reinstalling or updating the program files does not rewrite that file, so a later CPU or CUDA preview choice remains selected. Qwen setup selects its inference backend independently. The development updater changes settings only when `-SettingsSource` is explicitly supplied.
 
@@ -119,20 +81,9 @@ On first use the app downloads assets under `%LOCALAPPDATA%\PttDictation`:
 
 Expect first-run downloads to be hundreds of MB for the default model and runtime assets. The optional larger multilingual model is about 1.4 GB.
 
-For Qwen final recognition, choose **Download Qwen** in Settings, or **Check Qwen setup** for an existing installation. Native setup needs Windows x64 and NVIDIA CUDA device 0 with at least 8 GiB VRAM, compute capability 8.0 or newer, and a driver exposing CUDA 12.4 or newer. Setup downloads verified assets and tests native loading before activation. Unsupported hardware uses the standard backend; a temporary hardware or native-loading failure shows the fallback and reason, and **Check Qwen setup** retries it. Keep Qwen selected and save Settings to use it.
+For Qwen finals, choose **Download Qwen** or **Check Qwen setup** in Settings, select Qwen under **Final recognition**, and save. This is a separate multi-GB download, not bundled in the app ZIP or started silently on launch. The [Qwen guide](docs/qwen-final-transcription.md) covers CUDA requirements, standard fallback and recordings over five minutes.
 
-Automatic detection requires `CUDA_VISIBLE_DEVICES` to be unset. If you use that environment override, clear it and restart the app before choosing **Check Qwen setup**, or retain the standard backend.
-
-Qwen setup is a substantial separate download: the HF model is about 4.1 GB, plus the Python runtime and packages; native acceleration adds about 5.37 GB of downloads. These assets are not bundled in the application ZIP. App startup does not silently download Qwen assets. Recordings over five minutes use the original whole-recording worker, which runs on CPU with the managed setup; they do not receive the native speedup.
-
-The tray icon is red while recording or processing and green when idle, including after completion, cancellation, or failure. Open the tray menu for settings, model downloads, transcript correction preview, and session-only transcript history.
-
-To try the low-latency realtime display, open settings and select one of the experimental realtime models:
-
-- `Parakeet Realtime EOU 120M Q8_0`
-- `Parakeet Realtime EOU 120M F16`
-
-Leave transcription mode on `Auto`. The app warms one persistent local `parakeet-server` process when recording begins and reuses the loaded model for overlapping live updates. With Parakeet selected for final recognition, it also sends the complete recording through that same loaded model after release. Realtime EOU models are continued after every pause marker until the entire recording has been consumed. This avoids both first-pause truncation and launching a separate CLI process for every update. If a downloaded runtime does not include the local server, the app falls back to the selected batch or `parakeet-cli --stream` mode.
+The tray icon is red while recording or processing, green when idle. Right-click the icon for **Open Settings**, **Cancel Current Dictation**, or **Session History**. Model downloads and correction preview are in Settings. For experimental low-latency preview, select a Parakeet Realtime EOU 120M model (Q8_0 or F16) and leave transcription mode on `Auto`. If the runtime lacks the resident server, the app uses its batch or CLI streaming path.
 
 ## Downloaded Assets
 
@@ -146,81 +97,25 @@ Review the upstream repositories for their own license terms before redistributi
 
 ## Release Verification
 
-For local error investigation, see [Error tracing](docs/error-diagnostics.md). Failures are retained separately from the detailed preview timeline.
-
-The [same-audio chunking evaluation](docs/research/qwen-chunking-evaluation-2026-09-23.md) compares Qwen and Parakeet with full recordings, independent chunks, and growing audio prefixes. It records why the current app retains Parakeet previews and Qwen's complete-recording final pass.
-
-Every published release should include a SHA-256 checksum for the downloadable zip. Users should compare the published checksum with:
+Compare the ZIP against its published SHA-256:
 
 ```powershell
 Get-FileHash .\PttDictation-win-x64.zip -Algorithm SHA256
 ```
 
-Release builds from this repository publish the installer, zip, checksum, and CycloneDX SBOM. Public tag builds also create a GitHub artifact attestation and publish the GitHub Release so the latest-release installer works without a manual release step. Recommended additional hardening for broad public distribution includes code signing.
+Release builds publish an installer, ZIP, checksum and CycloneDX SBOM. Public tag builds also attest artifact provenance and publish the GitHub release. A matching checksum checks integrity, not who built the asset. Verify build provenance separately; it is not a Windows code signature.
 
 ## Current limitations
 
-- Supported builds target Windows 10/11 on x64 only.
-- Hotkey choices currently include left/right Ctrl, Shift, and Alt plus F1 through F24.
-- First use requires large runtime/model downloads unless you configure trusted local paths.
-- Release artifacts are not code-signed yet, so Windows SmartScreen may warn on broad public distribution.
+Windows 10/11 x64 only. Hotkey choices are left/right Ctrl, Shift, and Alt plus F1–F24. Use only trusted local runtime and model overrides. Not all editors expose a safe writable accessibility target.
 
 ## Build from Source
 
-Contributors need .NET SDK 10.0.400 or newer. Run the test suite and create a self-contained Windows build with:
-
-```powershell
-dotnet test PttDictation.sln
-dotnet publish src\PttDictation.App\PttDictation.App.csproj -c Release -r win-x64 --self-contained true -o publish\next-build
-```
-
-The build is staged in `publish\next-build`. To update the default per-user installation, run `pwsh -File scripts\Update-LocalApp.ps1 -StagedPath publish\next-build`. For a custom installation, also pass its existing `-InstallDirectory`. The updater verifies the files and running process at that stable path and attempts rollback if installation fails. See [CONTRIBUTING.md](CONTRIBUTING.md) for verification and the complete development and release workflow.
+Use [Contributing](CONTRIBUTING.md#development-setup) for locked checks and the [staged build and update recipe](CONTRIBUTING.md#local-deployment). Keep the existing permanent installation path; don't publish directly over it.
 
 ## Validation
 
-Run:
-
-```powershell
-dotnet test PttDictation.sln
-dotnet publish src\PttDictation.App\PttDictation.App.csproj -c Release -r win-x64 --self-contained true -o publish\next-build
-```
-
-Real smoke test performed with `parakeet-v0.4.0-bin-win-cpu-x64.zip` and `tdt_ctc-110m-f16.gguf` against a generated speech WAV:
-
-```json
-{"text":"Hello parakeet push to talk."}
-```
-
-Chunked dictation smoke checks on July 3, 2026 with the locally installed CPU runtime and default `tdt_ctc-110m-f16.gguf` model:
-
-- `parakeet-cli transcribe --json` returns word-level `words` timing metadata for `smoke\sample.wav`.
-- `parakeet-cli transcribe --timestamps` prints word timestamps for the same WAV.
-- `parakeet-cli transcribe --stream` is available in the CLI help, but the default model rejects it because streaming requires a cache-aware model such as `parakeet_realtime_eou_120m-v1`.
-
-An overlapped local chunk smoke manually split `smoke\sample.wav` into 2.5 second chunks with 0.8 second overlap and transcribed each chunk through the installed CPU `parakeet-cli`:
-
-Model: `tdt_ctc-110m-f16.gguf` (`f16`)
-
-| Context | Wall time | Transcript |
-| --- | ---: | --- |
-| chunk 1 | 160 ms | Hello parakeet push to talk. |
-| chunk 2 | 149 ms | to talk. |
-| full sample | 199 ms | Hello parakeet push to talk. |
-
-The October 26 installed build passed user-confirmed successive dictation and cancellation acceptance; see [project status](docs/project-status.md). For a new build or input device, use this repeatable microphone check. Live text appears in the destination textbox, not a floating transcript overlay:
-
-```text
-1. Start the tested PTT Dictation package from its selected stable installation path.
-2. Hold Right Ctrl and speak for at least 8 seconds with a pause near a chunk boundary.
-3. Confirm partial text appears while recording remains active.
-4. Release Right Ctrl and confirm the final pasted transcript is clean.
-5. Repeat with Right Shift toggle mode and confirm the second press finalizes transcription.
-```
-
-Historical ASR benchmark and streaming experiments are retained in the research
-reports under `docs/research`. Their one-off harnesses were retired; the last
-version is available in Git at commit `679eeb9`. Current verification commands
-are in [CONTRIBUTING.md](CONTRIBUTING.md).
+With consent, use the normally launched stable app in a supported textbox. Hold the configured push-to-talk key (default Right Ctrl), speak long enough to observe a live revision, release and check final text in the same textbox. Repeat in toggle mode (default Right Shift) and check that cancellation stops late insertion. This exercises the microphone and keys, not every editor or tray gesture. See [project status](docs/project-status.md) for dated acceptance, and the [prior validation notes](https://github.com/DiscoStew6082/ptt-dictation/blob/ef52b21a42f52ce28c64dedb6cfd67c1c2769168/README.md#validation) for historical CLI and synthetic audio checks.
 
 ## Contributing
 

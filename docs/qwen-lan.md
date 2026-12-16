@@ -1,6 +1,6 @@
 # Android dictation through the PC's Qwen model
 
-The service is merged and deployed in the October 26 [verified application baseline](project-status.md). PC-local authenticated transcription has passed; recording and insertion through the actual S25 voice keyboard remain unverified. The October 17 network notes below are historical observations, not a statement of the current firewall or phone configuration.
+The [recorded application baseline](project-status.md) passed PC-local authenticated transcription. Recording and insertion through the actual S25 voice keyboard remain unverified.
 
 The optional LAN endpoint lets an Android voice keyboard send recordings to the Qwen3-ASR 1.7B model already used by PTT Dictation. Both callers share the same resident worker and serialization gate. Phone results return to Android; they never enter the desktop paste workflow or Session History. The tray app must be running, and the PC must be awake.
 
@@ -23,7 +23,7 @@ Use the PC's explicit private IPv4 address. Wildcard and public bind addresses a
 
 HTTP is unencrypted: use only a trusted home network, with no router port forwarding. The bearer key is required for every endpoint. This version does not provide TLS or remote-internet access. A DHCP address change requires updating the configuration, firewall scope, and phone URL.
 
-FFmpeg must already be installed at the configured absolute local path. WAV, MP3, FLAC, AAC/M4A, Ogg/Opus, and WebM are decoded to PCM16 mono 16 kHz. Network protocols and playlist demuxers are disabled. Uploads are limited to 20 MiB including multipart overhead and five minutes of decoded audio; longer recordings are rejected, not silently truncated. Temporary audio is deleted after each request; startup cleans the service's recognized residue files after an interrupted run. Phone transcript text is omitted from Qwen completion diagnostics.
+FFmpeg must already be installed at the configured absolute local path. WAV, MP3, FLAC, AAC/M4A, Ogg/Opus, and WebM are decoded to PCM16 mono 16 kHz. Network protocols and playlist demuxers are disabled. Uploads are limited to 20 MiB including multipart overhead and five minutes of decoded audio; longer recordings are rejected, not silently truncated. The service attempts to delete temporary audio after each request; startup cleans recognized residue files after interrupted runs. Failed cleanup can leave local files. Phone transcript text is omitted from Qwen completion diagnostics.
 
 ## Android voice keyboard configuration
 
@@ -41,17 +41,9 @@ Enable the chosen app as an Android keyboard, select it in a normal text field, 
 
 ## Verification boundary
 
-Automated tests cover authentication, multipart handling, response formats, invalid requests, request contention, cancellation, cleanup, and shared desktop/phone worker ownership. The installed endpoint passed a public-fixture transcription and temporary-file cleanup check on October 26. Neither that test nor package/process checks establish S25 keyboard acceptance: verify recording and text insertion on the phone separately. PR #51 is merged; phone acceptance is the remaining service-integration check.
+Tests exercise authentication, multipart and response formats, contention, cancellation and cleanup. The October 26 installed endpoint passed a PC-local public-fixture check; neither that nor package/process verification establishes phone acceptance. Verify actual Android recording and text insertion separately, only if phone dictation is wanted.
 
-## Historical local verification on October 17, 2026
-
-These observations apply to that date. A later October 20 handoff recorded a direct-LAN firewall repair; the current network state must be rechecked when setting up the phone. The October 17 Tailscale workaround is not required for a same-network setup.
-
-- Release suite: 631 passed, 39 interactive tests skipped. After the final startup-cleanup addition, all eight LAN/shared-worker tests passed.
-- Staged self-contained package installed through the repository updater at the existing installation path; all 604 package files verified, with the previous package retained for recovery.
-- The live authenticated endpoint transcribed one existing public LibriSpeech sample from WAV, M4A/AAC, and Ogg/Opus, with identical text. Request times were 3.03, 1.85, and 1.93 seconds respectively; these are single-machine observations, not latency guarantees.
-- Missing authorization returned 401; malformed audio returned 400; no temporary request directories remained. Process ancestry showed one desktop-owned Qwen worker (Python launcher plus runtime child), not a second model service.
-- The user was on the phone and could not approve a Windows desktop prompt. The pending firewall command was stopped; no Qwen firewall rule was created in that session. Instead, an existing private Tailscale network was used with a persistent TCP Serve proxy on port 8765 to the LAN endpoint. Authenticated discovery and an M4A transcription through the PC's Tailscale address passed; transcription took 2.13 seconds, and missing authorization returned 401. These checks originated on the PC: actual S25 connectivity/insertion and desktop hotkey interaction were unverified at that checkpoint. Desktop dictation/cancellation has since passed the October 26 user check; phone acceptance remains separate.
+The [October 17 PC-local verification](https://github.com/DiscoStew6082/ptt-dictation/blob/ef52b21a42f52ce28c64dedb6cfd67c1c2769168/docs/qwen-lan.md#historical-local-verification-on-october-17-2026) is dated evidence, not current network state or approval to change the firewall. Confirm current network scope before setup.
 
 ## Optional existing Tailscale connection
 

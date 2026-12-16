@@ -10,7 +10,7 @@
 - For every authorized local app update, validate the intended source/package, publish to a separate staging directory, then run `pwsh -File scripts\Update-LocalApp.ps1 -StagedPath <staging-directory> [-InstallDirectory <existing-install-directory>]`. Never leave the user running a staging, experimental, versioned, or worktree executable.
 - Do not publish directly over the live directory, relocate or delete an existing installation, or change its selected destination without explicit user approval to relocate the installation and migrate shortcuts. A successful source build alone is not an installed update.
 - The updater checks the package, installs at the selected stable path, verifies all package hashes and one normally launched process with no arguments, and attempts to restore/restart the previous package if installation fails. Report any failed recovery explicitly. It retains a backup and a deployment receipt; these are not alternative launch locations.
-- Use `pwsh -File scripts\Update-LocalApp.ps1 -VerifyOnly [-InstallDirectory <existing-install-directory>]` for read-only path/process/hash verification. A missing receipt means the existing package predates this deployment workflow, not that an update was verified. UI acceptance remains separate.
+- Use `pwsh -File scripts\Update-LocalApp.ps1 -VerifyOnly [-InstallDirectory <existing-install-directory>]` for read-only path/process/hash verification. A missing receipt means deployment was not verified against a receipt; it does not establish when or how the package was installed. UI acceptance remains separate.
 
 ## Supported interaction and acceptance evidence
 

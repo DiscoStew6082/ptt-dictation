@@ -1,31 +1,25 @@
 # Live textbox validation
 
-The main checkout includes the live textbox implementation previously developed in a separate local worktree. Build and edit the main checkout for subsequent changes. The [project status](project-status.md) page records the October 26 installed baseline and user-confirmed ordinary dictation/cancellation acceptance. The September evidence below is retained as history; it is not an undeployed branch or a request to repeat every old investigation.
+See [project status](project-status.md) for installed, released, and source baselines. Validate a new build on its selected stable installation; test results, deployment hashes and real interaction are separate evidence.
 
 ## Current behavior
 
-- Cumulative recognition previews can revise earlier guesses. One active inference and only the latest pending snapshot bound the queue. Selection happens before PCM copying or WAV creation, and recording identities reject old callbacks.
-- UI Automation identifies the original editor and checks the selected range and surrounding text before each replacement. Focus changes pause insertion without forcing focus back.
-- The final recognition replaces the dictated range. Failed insertion keeps available text in Session History for recovery.
-- A captured UI Automation element that is no longer available fails insertion instead of being treated as temporary focus loss. Finishing then leaves Processing, retains the final transcript, and releases the workflow for another recording. Temporary focus loss pauses insertion during recording; after stopping, focus has a five-second grace period before the workflow fails and retains the result in history.
-- Trailing dictated text is located from the document end instead of relying on a prefix search across a pasted link. Provider character movement is checked against exact text, and the complete prefix/selection/suffix partition is verified before selecting. The existing post-selection and paste acknowledgement checks remain required.
-- Normal recording and processing do not show a floating overlay. An accepted textbox operation blocked for five seconds shows a nonactivating waiting status. The ordinary operation budget is fifteen seconds; bounded recovery of an original-textbox focus check or selection request can extend to thirty seconds. Cancellation and intervening-input guards remain active.
-- A clipboard read failure before keyboard input can retry only while its sequence and selected range remain valid. The existing two-second deadline bounds this recovery. Ambiguous submitted pastes never retry as a duplicate fallback.
-- A verified selection authorizes one paste submission. Reentrant checks and acknowledgement polling cannot submit again; an ambiguous submission failure permanently retires the write.
-- Live replacement restores the clipboard only after exact readback acknowledges consumption. Uncertain delivery keeps the submitted payload available; a newer user copy takes precedence. The fallback paste path retains its 750 ms restoration delay.
+| Case | Expected behavior |
+| --- | --- |
+| Revisable previews and final | Revisions target the original textbox. Only one active inference and the newest pending snapshot are kept; old recordings cannot publish late results. The final replaces the owned range, or remains in Session History on insertion failure. |
+| Focus loss or unavailable reference | Temporary focus loss pauses insertion; after Stop there is a five-second return grace period. An unavailable original element fails safely instead of adopting another editor. Finalization releases the workflow for another recording. |
+| Trailing text after a pasted link | Locate the owned text from the document end. Check provider character movement, the full prefix/selection/suffix partition and selection acknowledgement before paste. |
+| Slow provider | Ordinary recording has no floating transcript overlay. A qualifying ready-target operation blocked for five seconds can show nonactivating waiting status. The ordinary 15-second budget allows up to 30 seconds only for qualifying original-element focus/selection calls; cancellation and original-intent checks still apply. See [error tracing](error-diagnostics.md). |
+| Clipboard and cancellation | Retry an unsent read only within its existing two-second deadline and with the same owned sequence and valid target. One verified selection authorizes one paste. Do not retry ambiguous delivery or restore unrelated data under a queued paste; exact readback permits restoration and a newer user copy wins. Fallback restoration uses 750 ms. Cancellation stops further insertion; it does not undo earlier text. |
 
 ## Validation and limits
 
-Regression coverage exercises cumulative revisions, delayed selection and paste acknowledgements, placeholder disappearance, clipboard-read recovery, focus and selection changes, cancellation, history recovery, and overlay suppression.
+Regression coverage includes revisions, delayed acknowledgements, placeholder disappearance, safe refusal, cancellation, history recovery and overlay suppression. Browser CI uses real isolated browsers with deterministic recognition; neither that nor a [deployment receipt](../CONTRIBUTING.md#local-deployment) proves a physical hotkey, microphone, or tray gesture.
 
-The October 26 installed build passed user-confirmed successive dictations and immediate dictation after cancellation, without duplicate or late canceled text. Real Chrome/Firefox CI checks also passed. Those checks do not establish every historical editor-specific scenario below, nor Android keyboard or Windows sign-in acceptance.
+Earlier installed desktop trials confirmed successive dictations and another immediately after cancellation. For a new build, reproduce the exact requested gesture on the normal stable app with consent. Verify live replacement in an appropriate textbox, final text on Stop, and no late text after cancellation. Follow the [real tray acceptance rules](../AGENTS.md#live-settings-acceptance-gate) for Settings.
 
 ## Historical September 10 evidence
 
-The saved failing insertion sequence was replayed through the production Windows accessibility and clipboard workers in an empty Notepad test tab. One deliberately injected clipboard read failure recovered; all 28 updates completed, and the final 120-character document matched the expected transcript exactly. This is controlled native insertion evidence, not complete Codex hotkey acceptance.
+[The dated validation record](https://github.com/DiscoStew6082/ptt-dictation/blob/ef52b21a42f52ce28c64dedb6cfd67c1c2769168/docs/live-dictation-validation.md#historical-september-10-evidence) separates controlled Notepad replay with an injected clipboard error from real Codex failures involving a pasted link and an unavailable or unfocused textbox. The controlled replay passed, but direct microphone/hotkey acceptance of the exact Codex pasted-link case was not recorded. Later ordinary dictation success does not prove it. Neither phone dictation nor Windows sign-in is covered.
 
-On 2026-09-10, live Codex attempts reproduced one-character-short selection ranges after a pasted link and indefinite finalization when the captured textbox disappeared or remained unfocused. Regression tests failed before the corresponding fixes; all 269 Release tests pass afterward. Coverage includes preservation of the link across revisions, provider character units for emoji/combining marks/CRLF, refusal of unverifiable ranges, final-transcript retention, and the ability to start another recording after failure. The updated package was installed at the permanent path and all 464 package hashes were verified.
-
-At that checkpoint, final microphone/hotkey acceptance of the specific pasted-link scenario in Codex had not been recorded. Later ordinary dictation acceptance does not prove that exact scenario; retain this distinction if the defect recurs rather than treating it as unfinished source implementation.
-
-Local recordings, detailed diagnostic traces, deployment backups, and machine-specific investigation notes are excluded from this checkpoint. See the README and security policy for the development build's local diagnostic retention behavior.
+Do not reuse past consent to record or retain audio. Keep private recordings, diagnostic traces and backups out of source control and releases; see the [security policy](../SECURITY.md).
